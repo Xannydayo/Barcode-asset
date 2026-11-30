@@ -58,6 +58,17 @@ body.app-shell {
   font-size: 12px;
   font-weight: 700;
 }
+.phone-url {
+  margin: 8px 0 0;
+  padding: 10px 12px;
+  background: #ecfdf5;
+  border: 1px solid #99f6e4;
+  border-radius: 12px;
+  color: #115e59;
+  font-size: 13px;
+  word-break: break-all;
+}
+.phone-url a { color: #0f766e; font-weight: 800; }
 h1 { font-size: 1.5rem; font-weight: 800; margin: 0; }
 .page-sub { color: var(--muted); margin: 6px 0 0; }
 .scan-bar {

@@ -1,8 +1,8 @@
 @echo off
 cd /d "%~dp0"
 echo.
-echo  IT Asset Tracker — mode lokal (127.0.0.1)
-echo  Data tidak dikirim ke internet.
+echo  IT Asset Tracker
+echo  PC dan HP harus satu WiFi. Data tidak dikirim ke internet.
 echo.
 where node >nul 2>&1
 if errorlevel 1 (

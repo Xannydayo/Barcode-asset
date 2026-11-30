@@ -1,4 +1,3 @@
-import { assertLocalAccess } from "./local-guard.js";
 import { loadAssets, saveAssets } from "./store.js";
 import { createDashboard } from "./dashboard.js";
 import { createLabels } from "./labels.js";
@@ -6,10 +5,6 @@ import { createScanner } from "./scanner.js";
 import { createAssetOverlay } from "./asset-card.js";
 import { installWedgeListener } from "./wedge.js";
 import { idFromLocation } from "./parse-code.js";
-
-if (!assertLocalAccess()) {
-  throw new Error("Akses non-lokal ditolak");
-}
 
 let assets = loadAssets();
 let view = "assets";

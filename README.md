@@ -1,24 +1,16 @@
 # IT Asset Tracker (mode lokal)
 
-Aplikasi **offline** untuk inventaris aset IT. Data tidak dikirim ke internet: tidak ada CDN, tidak ada API cloud, server hanya mendengarkan `127.0.0.1`.
+Aplikasi **offline** untuk inventaris aset IT. Data tidak dikirim ke internet. HP boleh membuka selama **satu WiFi** dengan PC (IP 192.168… / 10…). Internet publik ditolak.
 
-QR/barcode **hanya berisi `asset_id`** (contoh `52G-IT-LPT-001`). Nama user, lokasi, dan spesifikasi tetap di komputer ini.
-
-## Keamanan data
-
-- Jalankan hanya di PC kantor yang menyimpan data.
-- Server terikat `127.0.0.1` — HP/komputer lain di jaringan **tidak** bisa membuka aplikasi.
-- Browser memblokir akses jika dibuka selain localhost.
-- Data tersimpan di `localStorage` browser pada PC ini. Cadangkan lewat **Export CSV**.
+QR/barcode **hanya berisi `asset_id`**. Data lengkap tersimpan di PC (`data/assets.json`).
 
 ## Cara menjalankan
 
-Jangan klik `index.html` langsung. Gunakan:
+1. Double-click `start-local.bat` di **PC**
+2. PC: http://127.0.0.1:8787
+3. HP: buka alamat **HP** yang tercetak di jendela server, contoh `http://192.168.1.10:8787`
 
-1. Double-click `start-local.bat`, atau  
-2. `node server.mjs`
-
-Lalu buka **http://127.0.0.1:8787**
+HP dan PC harus WiFi yang sama. Jika HP tidak terhubung, izinkan Node.js di Windows Firewall.
 
 Butuh [Node.js](https://nodejs.org). Tidak ada `npm install`.
 
