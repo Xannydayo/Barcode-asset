@@ -1,58 +1,43 @@
-# IT Asset Tracker — QR Label & Web Scanner
+# IT Asset Tracker (mode lokal)
 
-Aplikasi web pencatatan aset IT: daftar aset (CSV + localStorage), generator label QR/Barcode, dan scanner kamera. QR/barcode **hanya menyimpan `asset_id`**, sehingga data user/lokasi/spek bisa berubah tanpa mencetak ulang label.
+Aplikasi **offline** untuk inventaris aset IT. Data tidak dikirim ke internet: tidak ada CDN, tidak ada API cloud, server hanya mendengarkan `127.0.0.1`.
 
-Stack: **HTML, Tailwind CSS (CDN), JavaScript ES modules**. Tidak perlu build step.
+QR/barcode **hanya berisi `asset_id`** (contoh `52G-IT-LPT-001`). Nama user, lokasi, dan spesifikasi tetap di komputer ini.
+
+## Keamanan data
+
+- Jalankan hanya di PC kantor yang menyimpan data.
+- Server terikat `127.0.0.1` — HP/komputer lain di jaringan **tidak** bisa membuka aplikasi.
+- Browser memblokir akses jika dibuka selain localhost.
+- Data tersimpan di `localStorage` browser pada PC ini. Cadangkan lewat **Export CSV**.
 
 ## Cara menjalankan
 
-Karena scanner kamera membutuhkan konteks aman (dan modul ES), jalankan lewat server lokal — jangan buka `index.html` langsung sebagai `file://`.
+Jangan klik `index.html` langsung. Gunakan:
 
-```bash
-# Node (npx) — paling mudah di Windows
-npx --yes serve .
+1. Double-click `start-local.bat`, atau  
+2. `node server.mjs`
 
-# atau Python, jika sudah terpasang
-py -m http.server 8080
-```
+Lalu buka **http://127.0.0.1:8787**
 
-Buka alamat yang ditampilkan di terminal, biasanya [http://localhost:3000](http://localhost:3000) atau [http://localhost:8080](http://localhost:8080).
+Butuh [Node.js](https://nodejs.org). Tidak ada `npm install`.
 
-Tidak ada `npm install` wajib. QR, barcode, dan scanner memakai file lokal di folder `vendor/` (tidak tergantung CDN). Tailwind tetap dari CDN untuk styling.
+## Scan tanpa menu Kamera
 
-Kamera hanya aktif setelah tombol **Mulai kamera** ditekan dan izin browser diberikan. Buka aplikasi lewat `http://localhost`, bukan `file://`.
+1. Biarkan aplikasi tetap terbuka (halaman Daftar Aset sudah cukup).
+2. Arahkan **scanner barcode USB** (mode keyboard) ke label.
+3. Data aset tampil otomatis.
+
+Kolom “Scan barcode USB” di atas halaman juga menerima ketikan ID + Enter.
+
+Menu **Kamera** hanya cadangan jika tidak ada scanner USB.
 
 ## Format `asset_id`
 
-`52G-IT-{KATEGORI}-{NOMOR}`
+`52G-IT-{KATEGORI}-{NOMOR}` — LPT, PC, MON, PRT, NET, PER.
 
-| Kode | Kategori |
-|------|----------|
-| LPT | Laptop |
-| PC | PC |
-| MON | Monitor |
-| PRT | Printer |
-| NET | Networking |
-| PER | Periferal |
+## CSV
 
-Contoh: `52G-IT-LPT-001`
+Import menerima CSV apa pun (koma, titik koma Excel, tab). Tabel menyesuaikan **semua kolom** di file. Saat import, pilih kolom mana yang jadi ID unik (untuk QR/scan). Baris tanpa ID dilewati.
 
-Saat menambah aset baru, ID disarankan otomatis dari kategori.
-
-## Data contoh
-
-Saat pertama kali dibuka, 12 perangkat sample dimuat dan disimpan ke `localStorage` (`it-asset-tracker:v1`). Refresh tidak menghapus perubahan. Import CSV bisa menggabungkan (update by `asset_id`) atau mengganti seluruh data.
-
-Kolom CSV:
-
-`asset_id,category,brand_model,serial_number,specs,assigned_user,department,location,status,backup_status,last_checked,notes`
-
-## Halaman
-
-1. **Daftar Aset** — ringkasan, pencarian, filter, CRUD, import/export CSV.
-2. **Label Generator** — pilih aset, QR atau barcode CODE128, cetak/Save as PDF (navigasi disembunyikan).
-3. **Scanner** — kamera belakang (jika ada), pilih kamera, fallback ketik `asset_id`, kartu detail + update cepat.
-
-## Pengembangan lanjutan
-
-Logika data ada di `js/store.js`. Untuk Google Sheets / REST API / database, ganti `loadAssets` / `saveAssets` tanpa mengubah UI.
+Export mengikuti kolom yang sedang tampil.

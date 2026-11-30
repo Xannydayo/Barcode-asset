@@ -1,4 +1,4 @@
-import { CATEGORIES, STATUSES, BACKUP_STATUSES } from "./sample-data.js";
+import { CATEGORIES } from "./sample-data.js";
 import {
   deleteAsset,
   emptyAsset,
@@ -8,142 +8,171 @@ import {
   summarize,
   upsertAsset,
 } from "./store.js";
-import { assetsToCsv, downloadCsv, parseCsv } from "./csv.js";
-import { backupBadge, escapeHtml, optionList, showToast, statusBadge } from "./ui.js";
+import { downloadCsv, parseCsvTable, readSpreadsheetFile, tableToCsv } from "./csv.js";
+import {
+  cell,
+  displayColumns,
+  filterableColumns,
+  guessIdColumn,
+  uniqueValues,
+} from "./schema.js";
+import { escapeHtml, optionList, showToast, statusBadge } from "./ui.js";
 
-export function createDashboard({ getAssets, setAssets, openScannerWith }) {
+export function createDashboard({ getAssets, setAssets, openAsset }) {
   const root = document.getElementById("view-assets");
   let query = "";
-  let category = "";
-  let status = "";
+  let filters = {};
   let editingId = null;
+
+  function columns() {
+    return displayColumns(getAssets());
+  }
 
   function filtered() {
     const q = query.trim().toLowerCase();
     return getAssets().filter((item) => {
-      if (category && item.category !== category) return false;
-      if (status && item.status !== status) return false;
+      for (const [col, value] of Object.entries(filters)) {
+        if (value && cell(item, col) !== value) return false;
+      }
       if (!q) return true;
-      return [item.asset_id, item.brand_model, item.serial_number, item.assigned_user, item.location]
-        .join(" ")
-        .toLowerCase()
-        .includes(q);
+      return Object.values(item).join(" ").toLowerCase().includes(q);
     });
   }
 
   function render() {
+    const all = getAssets();
+    const cols = columns();
     const assets = filtered();
-    const stats = summarize(getAssets());
+    const stats = summarize(all);
+    const statusEntries = Object.entries(stats.byStatus).slice(0, 3);
+    const facetCols = filterableColumns(all, cols).slice(0, 3);
     root.innerHTML = `
       <div class="stat-grid">
-        <div class="card stat"><div class="label">Total aset</div><div class="value">${stats.total}</div></div>
-        <div class="card stat"><div class="label">Aktif</div><div class="value">${stats.byStatus.Aktif}</div></div>
-        <div class="card stat"><div class="label">Perbaikan / Rusak</div><div class="value">${stats.byStatus.Perbaikan + stats.byStatus.Rusak}</div></div>
-        <div class="card stat"><div class="label">Backup pending</div><div class="value">${stats.byBackup.Pending}</div></div>
+        <div class="card stat"><div class="label">Total baris</div><div class="value">${stats.total}</div></div>
+        <div class="card stat"><div class="label">Kolom</div><div class="value">${cols.length}</div></div>
+        ${statusEntries
+          .map(
+            ([name, count]) =>
+              `<div class="card stat"><div class="label">${escapeHtml(name)}</div><div class="value">${count}</div></div>`
+          )
+          .join("")}
       </div>
       <div class="card toolbar no-print">
-        <input class="input" id="q" placeholder="Cari asset_id, model, serial, user, lokasi" value="${escapeHtml(query)}" style="flex:1; min-width:220px">
-        <select class="select" id="f-cat" style="max-width:180px">
-          <option value="">Semua kategori</option>
-          ${optionList(CATEGORIES, category)}
-        </select>
-        <select class="select" id="f-status" style="max-width:180px">
-          <option value="">Semua status</option>
-          ${optionList(STATUSES, status)}
-        </select>
-        <button class="btn btn-primary" id="btn-add">Tambah aset</button>
+        <input class="input" id="q" placeholder="Cari di semua kolom" value="${escapeHtml(query)}" style="flex:1; min-width:220px">
+        ${facetCols
+          .map(
+            (col) => `
+          <select class="select" data-filter="${escapeHtml(col)}" style="max-width:180px">
+            <option value="">${escapeHtml(col)}: semua</option>
+            ${optionList(uniqueValues(all, col), filters[col] || "")}
+          </select>`
+          )
+          .join("")}
+        <button class="btn btn-primary" id="btn-add">Tambah baris</button>
         <label class="btn btn-ghost" for="csv-file">Import CSV</label>
-        <input id="csv-file" type="file" accept=".csv,text/csv" hidden>
+        <input id="csv-file" type="file" accept=".csv,.txt,.tsv,text/csv,text/plain" hidden>
         <button class="btn btn-outline" id="btn-export">Export CSV</button>
       </div>
       <div class="card desktop-table table-wrap">
         <table class="assets">
           <thead>
             <tr>
-              <th>Asset ID</th><th>Perangkat</th><th>User / Lokasi</th><th>Status</th><th>Backup</th><th></th>
+              ${cols.map((col) => `<th>${escapeHtml(col)}</th>`).join("")}
+              <th></th>
             </tr>
           </thead>
           <tbody>
-            ${assets.map(rowHtml).join("") || `<tr><td colspan="6">Tidak ada data.</td></tr>`}
+            ${
+              assets.length
+                ? assets.map((item) => rowHtml(item, cols)).join("")
+                : `<tr><td colspan="${cols.length + 1}">Tidak ada data.</td></tr>`
+            }
           </tbody>
         </table>
       </div>
       <div class="mobile-cards">
-        ${assets.map(cardHtml).join("") || `<div class="card asset-card">Tidak ada data.</div>`}
+        ${assets.map((item) => cardHtml(item, cols)).join("") || `<div class="card asset-card">Tidak ada data.</div>`}
       </div>
     `;
     bind();
   }
 
-  function rowHtml(item) {
+  function rowHtml(item, cols) {
+    const id = escapeHtml(item.asset_id);
     return `
       <tr>
-        <td><strong>${escapeHtml(item.asset_id)}</strong><div style="color:#64748b;font-size:12px">${escapeHtml(item.category)}</div></td>
-        <td>${escapeHtml(item.brand_model)}<div style="color:#64748b;font-size:12px">${escapeHtml(item.serial_number)}</div></td>
-        <td>${escapeHtml(item.assigned_user)}<div style="color:#64748b;font-size:12px">${escapeHtml(item.location)}</div></td>
-        <td>${statusBadge(item.status)}</td>
-        <td>${backupBadge(item.backup_status)}</td>
-        <td>
-          <button class="btn btn-ghost" data-edit="${escapeHtml(item.asset_id)}">Edit</button>
-          <button class="btn btn-outline" data-scan="${escapeHtml(item.asset_id)}">Detail</button>
-          <button class="btn btn-danger" data-del="${escapeHtml(item.asset_id)}">Hapus</button>
+        ${cols
+          .map((col) => {
+            const value = cell(item, col);
+            if (col.toLowerCase().includes("status")) return `<td>${statusBadge(value)}</td>`;
+            return `<td>${escapeHtml(value)}</td>`;
+          })
+          .join("")}
+        <td class="row-actions">
+          <button class="btn btn-ghost" data-edit="${id}">Edit</button>
+          <button class="btn btn-outline" data-open="${id}">Detail</button>
+          <button class="btn btn-danger" data-del="${id}">Hapus</button>
         </td>
       </tr>`;
   }
 
-  function cardHtml(item) {
+  function cardHtml(item, cols) {
+    const preview = cols.slice(0, 6);
     return `
       <div class="card asset-card">
         <strong>${escapeHtml(item.asset_id)}</strong>
-        <div>${escapeHtml(item.brand_model)}</div>
-        <div style="color:#64748b;font-size:13px;margin:6px 0">${escapeHtml(item.assigned_user)} · ${escapeHtml(item.location)}</div>
-        ${statusBadge(item.status)} ${backupBadge(item.backup_status)}
+        ${preview
+          .map(
+            (col) =>
+              `<div class="card-line"><span>${escapeHtml(col)}</span> ${escapeHtml(cell(item, col))}</div>`
+          )
+          .join("")}
         <div style="margin-top:10px; display:flex; gap:8px; flex-wrap:wrap">
           <button class="btn btn-ghost" data-edit="${escapeHtml(item.asset_id)}">Edit</button>
-          <button class="btn btn-outline" data-scan="${escapeHtml(item.asset_id)}">Detail</button>
+          <button class="btn btn-outline" data-open="${escapeHtml(item.asset_id)}">Detail</button>
           <button class="btn btn-danger" data-del="${escapeHtml(item.asset_id)}">Hapus</button>
         </div>
       </div>`;
   }
 
   function bind() {
-    root.querySelector("#q").addEventListener("input", (e) => {
+    const search = root.querySelector("#q");
+    search.addEventListener("input", (e) => {
       query = e.target.value;
       render();
-      root.querySelector("#q").focus();
-      root.querySelector("#q").setSelectionRange(query.length, query.length);
+      const next = root.querySelector("#q");
+      next.focus();
+      next.setSelectionRange(query.length, query.length);
     });
-    root.querySelector("#f-cat").addEventListener("change", (e) => {
-      category = e.target.value;
-      render();
-    });
-    root.querySelector("#f-status").addEventListener("change", (e) => {
-      status = e.target.value;
-      render();
+    root.querySelectorAll("[data-filter]").forEach((select) => {
+      select.addEventListener("change", (e) => {
+        const col = select.dataset.filter;
+        if (e.target.value) filters[col] = e.target.value;
+        else delete filters[col];
+        render();
+      });
     });
     root.querySelector("#btn-add").addEventListener("click", () => openForm(null));
     root.querySelector("#btn-export").addEventListener("click", () => {
-      downloadCsv(`aset-it-${todayStamp()}.csv`, assetsToCsv(getAssets()));
-      showToast("CSV diekspor.");
+      const cols = columns();
+      downloadCsv(`aset-it-${todayStamp()}.csv`, tableToCsv(cols, getAssets()));
+      showToast("CSV diekspor sesuai kolom tabel.");
     });
     root.querySelector("#csv-file").addEventListener("change", async (e) => {
       const file = e.target.files?.[0];
       e.target.value = "";
       if (!file) return;
-      const text = await file.text();
-      const rows = parseCsv(text);
-      if (!rows.length) {
-        showToast("CSV kosong atau tidak valid.");
-        return;
+      try {
+        const text = await readSpreadsheetFile(file);
+        const table = parseCsvTable(text);
+        if (!table.rows.length) {
+          showToast("CSV tidak terbaca atau semua baris kosong. Coba simpan ulang sebagai CSV UTF-8.");
+          return;
+        }
+        openImportModal(file.name, table);
+      } catch (error) {
+        showToast(`Gagal membaca file: ${error.message || error}`);
       }
-      const replace = confirm(
-        `${rows.length} baris terbaca.\nOK = gabungkan berdasarkan asset_id\nCancel = batalkan import`
-      );
-      if (!replace) return;
-      const wipe = confirm("Ganti seluruh data lama dengan CSV ini?\nOK = ganti semua\nCancel = gabungkan saja");
-      setAssets(mergeImported(getAssets(), rows, wipe ? "replace" : "merge"));
-      showToast(wipe ? "Data diganti dari CSV." : "CSV digabungkan.");
-      render();
     });
     root.querySelectorAll("[data-edit]").forEach((btn) =>
       btn.addEventListener("click", () => openForm(btn.dataset.edit))
@@ -151,40 +180,93 @@ export function createDashboard({ getAssets, setAssets, openScannerWith }) {
     root.querySelectorAll("[data-del]").forEach((btn) =>
       btn.addEventListener("click", () => {
         const id = btn.dataset.del;
-        if (confirm(`Hapus aset ${id}? Tindakan ini tidak bisa dibatalkan.`)) {
+        if (confirm(`Hapus ${id}?`)) {
           setAssets(deleteAsset(getAssets(), id));
-          showToast(`${id} dihapus.`);
+          showToast("Baris dihapus.");
           render();
         }
       })
     );
-    root.querySelectorAll("[data-scan]").forEach((btn) =>
-      btn.addEventListener("click", () => openScannerWith(btn.dataset.scan))
+    root.querySelectorAll("[data-open]").forEach((btn) =>
+      btn.addEventListener("click", () => openAsset(btn.dataset.open))
     );
+  }
+
+  function openImportModal(filename, table) {
+    const guessed = guessIdColumn(table.headers);
+    const preview = table.rows.slice(0, 5);
+    const backdrop = document.getElementById("modal");
+    backdrop.classList.add("open");
+    backdrop.innerHTML = `
+      <div class="modal">
+        <h3 style="margin:0 0 8px">Import CSV</h3>
+        <p class="page-sub">${escapeHtml(filename)} · ${table.rows.length} baris · ${table.headers.length} kolom</p>
+        <label>Kolom ID (untuk QR/scan)
+          <select class="select" id="id-field">${optionList(table.headers, guessed)}</select>
+        </label>
+        <div class="table-wrap preview-table">
+          <table class="assets">
+            <thead><tr>${table.headers.map((h) => `<th>${escapeHtml(h)}</th>`).join("")}</tr></thead>
+            <tbody>
+              ${preview
+                .map(
+                  (row) =>
+                    `<tr>${table.headers.map((h) => `<td>${escapeHtml(row[h] || "")}</td>`).join("")}</tr>`
+                )
+                .join("")}
+            </tbody>
+          </table>
+        </div>
+        <p class="page-sub">Tabel akan menyesuaikan semua kolom file ini. Pilih kolom yang berisi kode unik aset.</p>
+        <div style="display:flex; gap:8px; justify-content:flex-end; margin-top:16px; flex-wrap:wrap">
+          <button type="button" class="btn btn-ghost" id="cancel-form">Batal</button>
+          <button type="button" class="btn btn-outline" id="import-merge">Gabungkan</button>
+          <button type="button" class="btn btn-primary" id="import-replace">Ganti semua data</button>
+        </div>
+      </div>`;
+    const close = () => {
+      backdrop.classList.remove("open");
+      backdrop.innerHTML = "";
+    };
+    backdrop.querySelector("#cancel-form").addEventListener("click", close);
+    const run = (mode) => {
+      const idField = backdrop.querySelector("#id-field").value;
+      const next = mergeImported(getAssets(), table.rows, mode, idField);
+      if (!next.length) {
+        showToast("Tidak ada baris dengan ID terisi di kolom yang dipilih.");
+        return;
+      }
+      filters = {};
+      setAssets(next);
+      close();
+      showToast(`${next.length} baris tersimpan. Tabel mengikuti ${table.headers.length} kolom CSV.`);
+      render();
+    };
+    backdrop.querySelector("#import-merge").addEventListener("click", () => run("merge"));
+    backdrop.querySelector("#import-replace").addEventListener("click", () => run("replace"));
   }
 
   function openForm(assetId) {
     editingId = assetId;
-    const existing = assetId ? getAsset(getAssets(), assetId) : emptyAsset();
-    if (!assetId) existing.asset_id = suggestAssetId(getAssets(), existing.category);
+    const cols = columns();
+    const existing = assetId ? { ...emptyAsset(cols), ...getAsset(getAssets(), assetId) } : emptyAsset(cols);
+    if (!assetId) existing.asset_id = suggestAssetId(getAssets(), existing.category || "Laptop");
     const backdrop = document.getElementById("modal");
     backdrop.classList.add("open");
+    const fields = cols.includes("asset_id") ? cols : ["asset_id", ...cols];
     backdrop.innerHTML = `
       <form class="modal" id="asset-form">
-        <h3 style="margin:0 0 12px">${assetId ? "Edit aset" : "Tambah aset"}</h3>
+        <h3 style="margin:0 0 12px">${assetId ? "Edit baris" : "Tambah baris"}</h3>
         <div class="form-grid">
-          ${field("asset_id", "Asset ID", existing.asset_id, "text", !assetId)}
-          <label>Kategori<select class="select" name="category">${optionList(CATEGORIES, existing.category)}</select></label>
-          ${field("brand_model", "Brand / Model", existing.brand_model)}
-          ${field("serial_number", "Serial Number", existing.serial_number)}
-          ${field("specs", "Spesifikasi", existing.specs, "text", true, true)}
-          ${field("assigned_user", "Assigned User", existing.assigned_user)}
-          ${field("department", "Department", existing.department)}
-          ${field("location", "Lokasi", existing.location)}
-          <label>Status<select class="select" name="status">${optionList(STATUSES, existing.status)}</select></label>
-          <label>Backup<select class="select" name="backup_status">${optionList(BACKUP_STATUSES, existing.backup_status)}</select></label>
-          ${field("last_checked", "Last checked", existing.last_checked, "date")}
-          ${field("notes", "Catatan", existing.notes, "text", true, true)}
+          ${fields
+            .map((name, i) => {
+              if (name === "category" && CATEGORIES.includes(existing.category)) {
+                return `<label>category<select class="select" name="category">${optionList(CATEGORIES, existing.category)}</select></label>`;
+              }
+              const wide = i === fields.length - 1 || name.toLowerCase().includes("note") || name.toLowerCase().includes("spec");
+              return `<label class="${wide ? "full" : ""}">${escapeHtml(name)}<input class="input" name="${escapeHtml(name)}" value="${escapeHtml(existing[name] || "")}" ${name === "asset_id" ? "required" : ""}></label>`;
+            })
+            .join("")}
         </div>
         <div style="display:flex; gap:8px; justify-content:flex-end; margin-top:16px">
           <button type="button" class="btn btn-ghost" id="cancel-form">Batal</button>
@@ -192,38 +274,30 @@ export function createDashboard({ getAssets, setAssets, openScannerWith }) {
         </div>
       </form>`;
     backdrop.querySelector("#cancel-form").addEventListener("click", closeForm);
-    backdrop.addEventListener("click", (e) => {
-      if (e.target === backdrop) closeForm();
-    });
     const cat = backdrop.querySelector('[name="category"]');
     const idInput = backdrop.querySelector('[name="asset_id"]');
-    if (!assetId) {
+    if (!assetId && cat && idInput) {
       cat.addEventListener("change", () => {
         idInput.value = suggestAssetId(getAssets(), cat.value);
       });
     }
     backdrop.querySelector("#asset-form").addEventListener("submit", (e) => {
       e.preventDefault();
-      const data = Object.fromEntries(new FormData(e.target).entries());
+      const data = { ...existing, ...Object.fromEntries(new FormData(e.target).entries()) };
       if (!data.asset_id) {
-        showToast("asset_id wajib diisi.");
+        showToast("Kolom ID wajib diisi.");
         return;
       }
       const duplicate = getAsset(getAssets(), data.asset_id);
       if (duplicate && (!editingId || duplicate.asset_id.toUpperCase() !== editingId.toUpperCase())) {
-        showToast("asset_id sudah dipakai.");
+        showToast("ID sudah dipakai.");
         return;
       }
       setAssets(upsertAsset(getAssets(), data));
       closeForm();
-      showToast("Aset disimpan.");
+      showToast("Tersimpan.");
       render();
     });
-  }
-
-  function field(name, label, value, type = "text", full = false, wide = false) {
-    const cls = full || wide ? "full" : "";
-    return `<label class="${cls}">${label}<input class="input" name="${name}" type="${type}" value="${escapeHtml(value)}" ${name === "asset_id" ? "required" : ""}></label>`;
   }
 
   function closeForm() {

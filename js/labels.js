@@ -15,7 +15,7 @@ export function createLabels({ getAssets }) {
     }
     root.innerHTML = `
       <div class="card label-controls no-print">
-        <p style="margin:0 0 12px;color:#475569">QR/Barcode hanya menyimpan <strong>asset_id</strong>. Data user, lokasi, dan spesifikasi tidak dicetak ke kode, jadi label tidak perlu dicetak ulang saat data berubah.</p>
+        <p style="margin:0 0 12px;color:#475569">Kode hanya berisi <strong>asset_id</strong> (bukan data perusahaan). Scan dengan scanner USB di aplikasi yang sedang terbuka — data tampil otomatis, tanpa masuk menu Kamera.</p>
         <div style="display:flex;flex-wrap:wrap;gap:10px;align-items:center">
           <select class="select" id="label-mode" style="max-width:180px">
             <option value="qr" ${mode === "qr" ? "selected" : ""}>Mode QR Code</option>

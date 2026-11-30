@@ -3,52 +3,46 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
-    <title>IT Asset Tracker · QR Label & Scanner</title>
-    <link rel="preconnect" href="https://fonts.googleapis.com" />
-    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-    <link
-      href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;600;700;800&display=swap"
-      rel="stylesheet"
-    />
-    <script src="https://cdn.tailwindcss.com"></script>
-    <script>
-      tailwind.config = {
-        theme: {
-          extend: {
-            fontFamily: { sans: ["Plus Jakarta Sans", "Segoe UI", "sans-serif"] },
-            colors: { brand: { DEFAULT: "#0f766e", dark: "#115e59" } },
-          },
-        },
-      };
-    </script>
+    <meta http-equiv="Content-Security-Policy" content="default-src 'self'; img-src 'self' data:; style-src 'self' 'unsafe-inline'; script-src 'self'; connect-src 'none'; media-src 'self' blob:; font-src 'self'" />
+    <title>IT Asset Tracker · Lokal</title>
     <link rel="stylesheet" href="./css/app.css" />
   </head>
-  <body class="app-shell font-sans">
+  <body class="app-shell">
     <aside class="sidebar no-print">
       <div class="brand-mark">
         <div class="logo">IT</div>
         <div>
-          <div class="font-extrabold text-white">Asset Tracker</div>
-          <div class="text-xs text-slate-300">QR · CSV · Scanner</div>
+          <div class="brand-title">Asset Tracker</div>
+          <div class="brand-sub">Lokal · tanpa internet</div>
         </div>
       </div>
-      <nav class="flex flex-col gap-2">
+      <nav class="side-nav">
         <button class="nav-btn active" data-view="assets">Daftar Aset</button>
         <button class="nav-btn" data-view="labels">Label Generator</button>
-        <button class="nav-btn" data-view="scanner">Scanner</button>
+        <button class="nav-btn" data-view="scanner">Kamera (opsional)</button>
       </nav>
-      <p class="text-xs text-slate-400 mt-auto leading-relaxed">
-        Format ID: <code class="text-teal-200">52G-IT-KAT-001</code>. Kode pada label hanya berisi asset_id.
+      <p class="side-note">
+        Data hanya di komputer ini. QR/barcode berisi <code>asset_id</code>, bukan data karyawan.
       </p>
     </aside>
 
     <main class="main">
       <header class="topbar no-print">
         <div>
-          <h1 id="page-title" class="text-2xl font-extrabold m-0">Daftar Aset</h1>
-          <p id="page-sub" class="text-slate-500 mt-1 mb-0">Inventaris perangkat IT.</p>
+          <p class="local-pill">Mode lokal · 127.0.0.1 · tidak terhubung ke cloud</p>
+          <h1 id="page-title">Daftar Aset</h1>
+          <p id="page-sub" class="page-sub">Inventaris perangkat IT.</p>
         </div>
       </header>
+      <div class="scan-bar no-print">
+        <label for="scan-catcher">Scan barcode USB</label>
+        <input
+          id="scan-catcher"
+          class="input"
+          autocomplete="off"
+          placeholder="Arahkan scanner ke label, atau ketik asset_id lalu Enter"
+        />
+      </div>
       <section id="view-assets" class="view"></section>
       <section id="view-labels" class="view" hidden></section>
       <section id="view-scanner" class="view" hidden></section>
@@ -57,10 +51,11 @@
     <nav class="mobile-nav no-print">
       <button class="nav-btn active" data-view="assets">Aset</button>
       <button class="nav-btn" data-view="labels">Label</button>
-      <button class="nav-btn" data-view="scanner">Scan</button>
+      <button class="nav-btn" data-view="scanner">Kamera</button>
     </nav>
 
     <div id="modal" class="modal-backdrop no-print"></div>
+    <div id="asset-overlay" class="modal-backdrop no-print"></div>
     <div id="toast" class="toast"></div>
 
     <script src="./vendor/qrcode.min.js"></script>

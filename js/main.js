@@ -1,11 +1,18 @@
+import { assertLocalAccess } from "./local-guard.js";
 import { loadAssets, saveAssets } from "./store.js";
 import { createDashboard } from "./dashboard.js";
 import { createLabels } from "./labels.js";
 import { createScanner } from "./scanner.js";
+import { createAssetOverlay } from "./asset-card.js";
+import { installWedgeListener } from "./wedge.js";
+import { idFromLocation } from "./parse-code.js";
+
+if (!assertLocalAccess()) {
+  throw new Error("Akses non-lokal ditolak");
+}
 
 let assets = loadAssets();
 let view = "assets";
-let pendingScanId = "";
 
 function getAssets() {
   return assets;
@@ -16,13 +23,22 @@ function setAssets(next) {
   saveAssets(assets);
 }
 
+const overlay = createAssetOverlay({
+  getAssets,
+  setAssets,
+  onSaved() {
+    if (view === "assets") dashboard.render();
+  },
+});
+
+function openAsset(raw) {
+  overlay.show(raw);
+}
+
 const dashboard = createDashboard({
   getAssets,
   setAssets,
-  openScannerWith(id) {
-    pendingScanId = id;
-    setView("scanner");
-  },
+  openAsset,
 });
 
 const labels = createLabels({ getAssets });
@@ -30,10 +46,9 @@ const scanner = createScanner({
   getAssets,
   setAssets,
   pendingId() {
-    const id = pendingScanId;
-    pendingScanId = "";
-    return id;
+    return "";
   },
+  onScan: openAsset,
 });
 
 function setView(name) {
@@ -45,9 +60,9 @@ function setView(name) {
     el.hidden = el.id !== `view-${name}`;
   });
   const titles = {
-    assets: ["Daftar Aset", "Inventaris perangkat IT, import/export CSV, dan ringkasan status."],
+    assets: ["Daftar Aset", "Inventaris lokal. Scan barcode USB di halaman mana pun untuk membuka data."],
     labels: ["Label Generator", "Cetak stiker QR/Barcode yang hanya berisi asset_id."],
-    scanner: ["Web Scanner", "Pindai label di lapangan lalu update data aset."],
+    scanner: ["Kamera", "Opsional: pindai dengan kamera perangkat. Scanner USB tidak perlu halaman ini."],
   };
   document.getElementById("page-title").textContent = titles[name][0];
   document.getElementById("page-sub").textContent = titles[name][1];
@@ -61,4 +76,12 @@ document.querySelectorAll("[data-view]").forEach((btn) => {
   btn.addEventListener("click", () => setView(btn.dataset.view));
 });
 
+installWedgeListener(openAsset);
+window.addEventListener("hashchange", () => {
+  const id = idFromLocation();
+  if (id) openAsset(id);
+});
+
 setView("assets");
+const initial = idFromLocation();
+if (initial) openAsset(initial);
