@@ -14,6 +14,7 @@ import {
   displayColumns,
   filterableColumns,
   guessIdColumn,
+  saveColumnOrder,
   uniqueValues,
 } from "./schema.js";
 import { escapeHtml, optionList, showToast, statusBadge } from "./ui.js";
@@ -124,7 +125,7 @@ export function createDashboard({ getAssets, setAssets, openAsset }) {
         ${cols
           .map((col) => {
             const value = cell(item, col);
-            if (col.toLowerCase().includes("status")) return `<td>${statusBadge(value)}</td>`;
+            if (/status|kondisi/i.test(col)) return `<td>${statusBadge(value)}</td>`;
             return `<td>${escapeHtml(value)}</td>`;
           })
           .join("")}
@@ -275,6 +276,7 @@ export function createDashboard({ getAssets, setAssets, openAsset }) {
     backdrop.querySelector("#cancel-form").addEventListener("click", close);
     const run = (mode) => {
       const idField = backdrop.querySelector("#id-field").value;
+      saveColumnOrder(table.headers);
       const next = mergeImported(getAssets(), table.rows, mode, idField);
       if (!next.length) {
         showToast("Tidak ada baris dengan ID terisi di kolom yang dipilih.");

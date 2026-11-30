@@ -1,5 +1,5 @@
 import { SAMPLE_ASSETS, CATEGORY_CODES, ASSET_ID_PREFIX } from "./sample-data.js";
-import { DEFAULT_COLUMNS, displayColumns } from "./schema.js";
+import { DEFAULT_COLUMNS, displayColumns, saveColumnOrder } from "./schema.js";
 
 export const STORAGE_KEY = "it-asset-tracker:v2";
 export const LEGACY_KEY = "it-asset-tracker:v1";
@@ -96,6 +96,10 @@ export function deleteAsset(assets, assetId) {
 
 export function mergeImported(existing, incoming, mode = "merge", idField = "asset_id") {
   const incomingRows = withIds(incoming, idField);
+  const cols = incoming.length
+    ? Object.keys(incoming[0]).filter((key) => key !== "asset_id")
+    : [];
+  if (cols.length) saveColumnOrder(cols);
   if (mode === "replace") {
     saveAssets(incomingRows);
     return incomingRows;

@@ -98,32 +98,101 @@ function parseRecords(text, delimiter) {
   return records;
 }
 
-function uniqueHeaders(headers) {
-  const used = new Map();
-  return headers.map((raw, index) => {
-    const base = String(raw || "").replace(/^\uFEFF/, "").trim() || `kolom_${index + 1}`;
-    const count = (used.get(base) || 0) + 1;
-    used.set(base, count);
-    return count === 1 ? base : `${base}_${count}`;
-  });
+const HEADER_WORDS = [
+  "no",
+  "aset",
+  "tipe",
+  "spesifikasi",
+  "spec",
+  "status",
+  "upgrade",
+  "lokasi",
+  "user",
+  "kondisi",
+  "tanggal",
+  "catatan",
+  "keterangan",
+  "serial",
+  "brand",
+  "model",
+  "dept",
+  "kode",
+  "barcode",
+];
+
+function cellText(value) {
+  return String(value ?? "").replace(/^\uFEFF/, "").trim();
+}
+
+function headerScore(row) {
+  const cells = (row || []).map(cellText);
+  const filled = cells.filter(Boolean);
+  if (filled.length < 3) return -100;
+  let score = filled.length;
+  for (const text of filled) {
+    const n = text.toLowerCase();
+    if (HEADER_WORDS.some((word) => n.includes(word))) score += 10;
+    if (/^aset it\b/i.test(text) || /^update\b/i.test(text)) score -= 25;
+    if (/^a-\d+/i.test(text) || /^52g-it/i.test(text)) score -= 20;
+    if (/^\d+$/.test(text)) score -= 6;
+    if (text.length > 48) score -= 8;
+  }
+  const unique = new Set(filled.map((t) => t.toLowerCase()));
+  if (unique.size >= filled.length - 1) score += 4;
+  return score;
+}
+
+function findHeaderIndex(records) {
+  let best = 0;
+  let bestScore = -999;
+  const limit = Math.min(records.length, 20);
+  for (let i = 0; i < limit; i += 1) {
+    const score = headerScore(records[i]);
+    if (score > bestScore) {
+      bestScore = score;
+      best = i;
+    }
+  }
+  return best;
+}
+
+function uniqueName(name, used) {
+  const base = cellText(name);
+  const count = (used.get(base) || 0) + 1;
+  used.set(base, count);
+  return count === 1 ? base : `${base} (${count})`;
 }
 
 function recordsToTable(records, delimiter) {
   if (!records.length) return { headers: [], rows: [], delimiter };
-  const headers = uniqueHeaders(records[0]);
+  const headerIndex = findHeaderIndex(records);
+  const headerRow = records[headerIndex] || [];
+  const used = new Map();
+  const colIndexes = [];
+  const headers = [];
+  headerRow.forEach((raw, index) => {
+    const name = cellText(raw);
+    if (!name) return;
+    if (/^kolom_\d+$/i.test(name)) return;
+    colIndexes.push(index);
+    headers.push(uniqueName(name, used));
+  });
+  if (!headers.length) return { headers: [], rows: [], delimiter };
   const rows = [];
-  for (let i = 1; i < records.length; i += 1) {
-    const cells = records[i];
+  for (let i = headerIndex + 1; i < records.length; i += 1) {
+    const cells = records[i] || [];
     const row = {};
     let empty = true;
-    headers.forEach((header, index) => {
-      const value = cells[index] == null ? "" : String(cells[index]).trim();
+    headers.forEach((header, pos) => {
+      const value = cellText(cells[colIndexes[pos]]);
       row[header] = value;
       if (value) empty = false;
     });
-    if (!empty) rows.push(row);
+    if (empty) continue;
+    if (headerScore(cells) >= 25) continue;
+    rows.push(row);
   }
-  return { headers, rows, delimiter };
+  return { headers, rows, delimiter, headerIndex };
 }
 
 function parseHtmlTable(text) {

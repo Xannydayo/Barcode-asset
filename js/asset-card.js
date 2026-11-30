@@ -1,5 +1,5 @@
 import { getAsset, upsertAsset } from "./store.js";
-import { cell, displayColumns } from "./schema.js";
+import { cell, displayColumns, statusOf } from "./schema.js";
 import { escapeHtml, showToast, statusBadge } from "./ui.js";
 import { extractAssetId, setAssetHash } from "./parse-code.js";
 
@@ -9,9 +9,9 @@ export function assetCardHtml(item, { formId = "quick-form", closable = false } 
     <div class="asset-detail">
       <div class="asset-detail-head">
         <div>
-          <div class="label">ID</div>
+          <div class="label">Aset</div>
           <h2>${escapeHtml(item.asset_id)}</h2>
-          ${item.status ? statusBadge(item.status) : ""}
+          ${statusOf(item) ? statusBadge(statusOf(item)) : ""}
         </div>
         ${closable ? `<button type="button" class="btn btn-ghost" data-close-asset>Tutup</button>` : ""}
       </div>
