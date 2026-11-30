@@ -8,7 +8,7 @@ import {
   summarize,
   upsertAsset,
 } from "./store.js";
-import { downloadCsv, parseCsvTable, readSpreadsheetFile, tableToCsv } from "./csv.js";
+import { downloadCsv, importTableFromFile, parseCsvTable, tableToCsv } from "./csv.js";
 import {
   cell,
   displayColumns,
@@ -23,6 +23,22 @@ export function createDashboard({ getAssets, setAssets, openAsset }) {
   let query = "";
   let filters = {};
   let editingId = null;
+
+  document.getElementById("csv-file")?.addEventListener("change", async (e) => {
+    const file = e.target.files?.[0];
+    e.target.value = "";
+    if (!file) return;
+    try {
+      const table = await importTableFromFile(file);
+      if (!table.rows.length) {
+        showToast("File tidak terbaca. Di HP, pilih CSV/Excel (.xlsx) atau gunakan Tempel CSV.");
+        return;
+      }
+      openImportModal(file.name || "import", table);
+    } catch (error) {
+      showToast(`Gagal membaca file: ${error.message || error}`);
+    }
+  });
 
   function columns() {
     return displayColumns(getAssets());
@@ -58,20 +74,24 @@ export function createDashboard({ getAssets, setAssets, openAsset }) {
           .join("")}
       </div>
       <div class="card toolbar no-print">
-        <input class="input" id="q" placeholder="Cari di semua kolom" value="${escapeHtml(query)}" style="flex:1; min-width:220px">
+        <input class="input search-input" id="q" placeholder="Cari aset..." value="${escapeHtml(query)}">
+        <div class="facet-row">
         ${facetCols
           .map(
             (col) => `
-          <select class="select" data-filter="${escapeHtml(col)}" style="max-width:180px">
-            <option value="">${escapeHtml(col)}: semua</option>
+          <select class="select" data-filter="${escapeHtml(col)}">
+            <option value="">${escapeHtml(col)}</option>
             ${optionList(uniqueValues(all, col), filters[col] || "")}
           </select>`
           )
           .join("")}
-        <button class="btn btn-primary" id="btn-add">Tambah baris</button>
-        <label class="btn btn-ghost" for="csv-file">Import CSV</label>
-        <input id="csv-file" type="file" accept=".csv,.txt,.tsv,text/csv,text/plain" hidden>
-        <button class="btn btn-outline" id="btn-export">Export CSV</button>
+        </div>
+        <div class="action-row">
+          <button class="btn btn-primary" id="btn-add">Tambah</button>
+          <button class="btn btn-ghost" id="btn-import" type="button">Import file</button>
+          <button class="btn btn-ghost" id="btn-paste" type="button">Tempel CSV</button>
+          <button class="btn btn-outline" id="btn-export">Export</button>
+        </div>
       </div>
       <div class="card desktop-table table-wrap">
         <table class="assets">
@@ -117,22 +137,33 @@ export function createDashboard({ getAssets, setAssets, openAsset }) {
   }
 
   function cardHtml(item, cols) {
-    const preview = cols.slice(0, 6);
+    const preview = cols.slice(0, 3);
+    const rest = cols.slice(3);
     return `
-      <div class="card asset-card">
-        <strong>${escapeHtml(item.asset_id)}</strong>
+      <article class="card asset-card">
+        <div class="card-id">${escapeHtml(item.asset_id || cell(item, cols[0]))}</div>
         ${preview
           .map(
             (col) =>
-              `<div class="card-line"><span>${escapeHtml(col)}</span> ${escapeHtml(cell(item, col))}</div>`
+              `<div class="card-line"><span>${escapeHtml(col)}</span>${escapeHtml(cell(item, col))}</div>`
           )
           .join("")}
-        <div style="margin-top:10px; display:flex; gap:8px; flex-wrap:wrap">
+        ${
+          rest.length
+            ? `<details class="card-more"><summary>Kolom lain (${rest.length})</summary>${rest
+                .map(
+                  (col) =>
+                    `<div class="card-line"><span>${escapeHtml(col)}</span>${escapeHtml(cell(item, col))}</div>`
+                )
+                .join("")}</details>`
+            : ""
+        }
+        <div class="card-actions">
+          <button class="btn btn-primary" data-open="${escapeHtml(item.asset_id)}">Detail</button>
           <button class="btn btn-ghost" data-edit="${escapeHtml(item.asset_id)}">Edit</button>
-          <button class="btn btn-outline" data-open="${escapeHtml(item.asset_id)}">Detail</button>
           <button class="btn btn-danger" data-del="${escapeHtml(item.asset_id)}">Hapus</button>
         </div>
-      </div>`;
+      </article>`;
   }
 
   function bind() {
@@ -158,22 +189,10 @@ export function createDashboard({ getAssets, setAssets, openAsset }) {
       downloadCsv(`aset-it-${todayStamp()}.csv`, tableToCsv(cols, getAssets()));
       showToast("CSV diekspor sesuai kolom tabel.");
     });
-    root.querySelector("#csv-file").addEventListener("change", async (e) => {
-      const file = e.target.files?.[0];
-      e.target.value = "";
-      if (!file) return;
-      try {
-        const text = await readSpreadsheetFile(file);
-        const table = parseCsvTable(text);
-        if (!table.rows.length) {
-          showToast("CSV tidak terbaca atau semua baris kosong. Coba simpan ulang sebagai CSV UTF-8.");
-          return;
-        }
-        openImportModal(file.name, table);
-      } catch (error) {
-        showToast(`Gagal membaca file: ${error.message || error}`);
-      }
+    root.querySelector("#btn-import").addEventListener("click", () => {
+      document.getElementById("csv-file")?.click();
     });
+    root.querySelector("#btn-paste").addEventListener("click", openPasteModal);
     root.querySelectorAll("[data-edit]").forEach((btn) =>
       btn.addEventListener("click", () => openForm(btn.dataset.edit))
     );
@@ -190,6 +209,31 @@ export function createDashboard({ getAssets, setAssets, openAsset }) {
     root.querySelectorAll("[data-open]").forEach((btn) =>
       btn.addEventListener("click", () => openAsset(btn.dataset.open))
     );
+  }
+
+  function openPasteModal() {
+    const backdrop = document.getElementById("modal");
+    backdrop.classList.add("open");
+    backdrop.innerHTML = `
+      <div class="modal">
+        <h3 style="margin:0 0 8px">Tempel CSV / Excel</h3>
+        <p class="page-sub">Di HP: buka file di Sheets/Excel, pilih semua, salin, lalu tempel di sini.</p>
+        <textarea class="textarea" id="paste-csv" rows="8" placeholder="Tempel di sini..."></textarea>
+        <div class="modal-actions">
+          <button type="button" class="btn btn-ghost" id="cancel-form">Batal</button>
+          <button type="button" class="btn btn-primary" id="parse-paste">Baca data</button>
+        </div>
+      </div>`;
+    backdrop.querySelector("#cancel-form").addEventListener("click", closeForm);
+    backdrop.querySelector("#parse-paste").addEventListener("click", () => {
+      const text = backdrop.querySelector("#paste-csv").value;
+      const table = parseCsvTable(text);
+      if (!table.rows.length) {
+        showToast("Teks tidak dikenali sebagai tabel.");
+        return;
+      }
+      openImportModal("tempel", table);
+    });
   }
 
   function openImportModal(filename, table) {
@@ -218,10 +262,10 @@ export function createDashboard({ getAssets, setAssets, openAsset }) {
           </table>
         </div>
         <p class="page-sub">Tabel akan menyesuaikan semua kolom file ini. Pilih kolom yang berisi kode unik aset.</p>
-        <div style="display:flex; gap:8px; justify-content:flex-end; margin-top:16px; flex-wrap:wrap">
+        <div class="modal-actions">
           <button type="button" class="btn btn-ghost" id="cancel-form">Batal</button>
           <button type="button" class="btn btn-outline" id="import-merge">Gabungkan</button>
-          <button type="button" class="btn btn-primary" id="import-replace">Ganti semua data</button>
+          <button type="button" class="btn btn-primary" id="import-replace">Ganti semua</button>
         </div>
       </div>`;
     const close = () => {
@@ -268,7 +312,7 @@ export function createDashboard({ getAssets, setAssets, openAsset }) {
             })
             .join("")}
         </div>
-        <div style="display:flex; gap:8px; justify-content:flex-end; margin-top:16px">
+        <div class="modal-actions">
           <button type="button" class="btn btn-ghost" id="cancel-form">Batal</button>
           <button class="btn btn-primary" type="submit">Simpan</button>
         </div>

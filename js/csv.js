@@ -1,32 +1,37 @@
-export async function readSpreadsheetFile(file) {
-  const buffer = await file.arrayBuffer();
-  const bytes = new Uint8Array(buffer);
-  if (bytes.length >= 2 && bytes[0] === 0xff && bytes[1] === 0xfe) {
-    return new TextDecoder("utf-16le").decode(buffer);
-  }
-  if (bytes.length >= 2 && bytes[0] === 0xfe && bytes[1] === 0xff) {
-    return new TextDecoder("utf-16be").decode(buffer);
-  }
-  return new TextDecoder("utf-8").decode(buffer);
+function readAsArrayBuffer(file) {
+  if (file.arrayBuffer) return file.arrayBuffer();
+  return new Promise((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onload = () => resolve(reader.result);
+    reader.onerror = () => reject(reader.error || new Error("Gagal membaca file"));
+    reader.readAsArrayBuffer(file);
+  });
 }
 
-function detectDelimiter(text) {
-  const sample = text.split(/\r?\n/).slice(0, 8).join("\n");
-  const candidates = [",", ";", "\t", "|"];
-  let best = ",";
-  let bestScore = -1;
-  for (const delim of candidates) {
-    const counts = sample.split(/\r?\n/).map((line) => splitCsvLine(line, delim).length);
-    const header = counts[0] || 0;
-    if (header < 2) continue;
-    const consistent = counts.filter((n) => n === header).length;
-    const score = header * 10 + consistent;
-    if (score > bestScore) {
-      best = delim;
-      bestScore = score;
-    }
+function decodeBytes(buffer) {
+  const bytes = buffer instanceof Uint8Array ? buffer : new Uint8Array(buffer);
+  if (!bytes.length) return "";
+  if (bytes[0] === 0xff && bytes[1] === 0xfe) {
+    return new TextDecoder("utf-16le").decode(bytes);
   }
-  return best;
+  if (bytes[0] === 0xfe && bytes[1] === 0xff) {
+    return new TextDecoder("utf-16be").decode(bytes);
+  }
+  let zeros = 0;
+  const sample = Math.min(bytes.length, 400);
+  for (let i = 0; i < sample; i += 1) if (bytes[i] === 0) zeros += 1;
+  if (zeros > sample / 4) return new TextDecoder("utf-16le").decode(bytes);
+  return new TextDecoder("utf-8").decode(bytes);
+}
+
+function isZip(bytes) {
+  return bytes.length > 4 && bytes[0] === 0x50 && bytes[1] === 0x4b;
+}
+
+function stripBomAndSep(text) {
+  let src = String(text || "").replace(/^\uFEFF/, "").replace(/\u0000/g, "");
+  src = src.replace(/^\s*sep=.+\n/i, "");
+  return src;
 }
 
 function splitCsvLine(line, delimiter) {
@@ -62,7 +67,7 @@ function parseRecords(text, delimiter) {
   let row = [];
   let current = "";
   let inQuotes = false;
-  const src = String(text).replace(/^\uFEFF/, "").replace(/\r\n/g, "\n").replace(/\r/g, "\n");
+  const src = stripBomAndSep(text).replace(/\r\n/g, "\n").replace(/\r/g, "\n");
   for (let i = 0; i < src.length; i += 1) {
     const char = src[i];
     if (inQuotes) {
@@ -103,11 +108,7 @@ function uniqueHeaders(headers) {
   });
 }
 
-export function parseCsvTable(text) {
-  const raw = String(text || "").replace(/^\uFEFF/, "");
-  if (!raw.trim()) return { headers: [], rows: [], delimiter: "," };
-  const delimiter = detectDelimiter(raw);
-  const records = parseRecords(raw, delimiter);
+function recordsToTable(records, delimiter) {
   if (!records.length) return { headers: [], rows: [], delimiter };
   const headers = uniqueHeaders(records[0]);
   const rows = [];
@@ -123,6 +124,62 @@ export function parseCsvTable(text) {
     if (!empty) rows.push(row);
   }
   return { headers, rows, delimiter };
+}
+
+function parseHtmlTable(text) {
+  if (!/<table/i.test(text)) return null;
+  const doc = new DOMParser().parseFromString(text, "text/html");
+  const table = doc.querySelector("table");
+  if (!table) return null;
+  const rows = [...table.querySelectorAll("tr")].map((tr) =>
+    [...tr.querySelectorAll("th,td")].map((cell) => cell.textContent.trim())
+  ).filter((row) => row.some(Boolean));
+  if (rows.length < 2) return null;
+  return recordsToTable(rows, ",");
+}
+
+function parseCsvBest(text) {
+  const html = parseHtmlTable(text);
+  if (html?.rows.length) return html;
+  const src = stripBomAndSep(text);
+  if (!src.trim()) return { headers: [], rows: [], delimiter: "," };
+  const candidates = [",", ";", "\t", "|"];
+  let best = null;
+  for (const delim of candidates) {
+    const table = recordsToTable(parseRecords(src, delim), delim);
+    const score = table.headers.length * 1000 + table.rows.length;
+    if (!best || score > best.score) best = { table, score };
+  }
+  return best?.table || { headers: [], rows: [], delimiter: "," };
+}
+
+function parseXlsx(buffer) {
+  if (typeof window.XLSX?.read !== "function") return null;
+  const workbook = window.XLSX.read(buffer, { type: "array", raw: false });
+  const name = workbook.SheetNames?.[0];
+  if (!name) return null;
+  const sheet = workbook.Sheets[name];
+  const matrix = window.XLSX.utils.sheet_to_json(sheet, { header: 1, defval: "", raw: false });
+  const records = matrix
+    .map((row) => (Array.isArray(row) ? row.map((cell) => (cell == null ? "" : String(cell).trim())) : []))
+    .filter((row) => row.some(Boolean));
+  return recordsToTable(records, ",");
+}
+
+export function parseCsvTable(text) {
+  return parseCsvBest(text);
+}
+
+export async function importTableFromFile(file) {
+  const buffer = await readAsArrayBuffer(file);
+  const bytes = new Uint8Array(buffer);
+  const name = String(file.name || "").toLowerCase();
+  if (isZip(bytes) || name.endsWith(".xlsx") || name.endsWith(".xls")) {
+    const excel = parseXlsx(bytes);
+    if (excel?.rows.length) return excel;
+  }
+  const text = decodeBytes(bytes);
+  return parseCsvBest(text);
 }
 
 function escapeCell(value) {
@@ -151,3 +208,5 @@ export function downloadCsv(filename, csvText) {
   link.remove();
   URL.revokeObjectURL(url);
 }
+
+export { splitCsvLine };

@@ -2,7 +2,7 @@
 <html lang="id">
   <head>
     <meta charset="UTF-8" />
-    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
     <meta http-equiv="Content-Security-Policy" content="default-src 'self'; img-src 'self' data:; style-src 'self' 'unsafe-inline'; script-src 'self'; connect-src 'none'; media-src 'self' blob:; font-src 'self'" />
     <title>IT Asset Tracker · Lokal</title>
     <link rel="stylesheet" href="./css/app.css" />
@@ -34,7 +34,7 @@
           <p id="page-sub" class="page-sub">Inventaris perangkat IT.</p>
         </div>
       </header>
-      <div class="scan-bar no-print">
+      <div class="scan-bar no-print desktop-only">
         <label for="scan-catcher">Scan barcode USB</label>
         <input
           id="scan-catcher"
@@ -51,13 +51,15 @@
     <nav class="mobile-nav no-print">
       <button class="nav-btn active" data-view="assets">Aset</button>
       <button class="nav-btn" data-view="labels">Label</button>
-      <button class="nav-btn" data-view="scanner">Kamera</button>
+      <button class="nav-btn" data-view="scanner">Scan</button>
     </nav>
+    <input id="csv-file" class="sr-file" type="file" accept="*/*" />
 
     <div id="modal" class="modal-backdrop no-print"></div>
     <div id="asset-overlay" class="modal-backdrop no-print"></div>
     <div id="toast" class="toast"></div>
 
+    <script src="./vendor/xlsx.mini.min.js"></script>
     <script src="./vendor/qrcode.min.js"></script>
     <script src="./vendor/JsBarcode.all.min.js"></script>
     <script src="./vendor/jsQR.js"></script>

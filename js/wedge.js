@@ -55,13 +55,15 @@ export function installWedgeListener(onScan) {
   });
 
   function focusCatcher() {
+    if (window.matchMedia("(pointer: coarse)").matches) return;
     const active = document.activeElement;
     if (isFormField(active)) return;
     if (document.querySelector("#modal.open, #asset-overlay.open")) return;
     catcher?.focus();
   }
 
-  document.addEventListener("click", () => setTimeout(focusCatcher, 0));
-  setInterval(focusCatcher, 1200);
-  catcher?.focus();
+  if (!window.matchMedia("(pointer: coarse)").matches) {
+    document.addEventListener("click", () => setTimeout(focusCatcher, 0));
+    catcher?.focus();
+  }
 }
