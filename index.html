@@ -1,0 +1,71 @@
+<!DOCTYPE html>
+<html lang="id">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>IT Asset Tracker · QR Label & Scanner</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link
+      href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;600;700;800&display=swap"
+      rel="stylesheet"
+    />
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script>
+      tailwind.config = {
+        theme: {
+          extend: {
+            fontFamily: { sans: ["Plus Jakarta Sans", "Segoe UI", "sans-serif"] },
+            colors: { brand: { DEFAULT: "#0f766e", dark: "#115e59" } },
+          },
+        },
+      };
+    </script>
+    <link rel="stylesheet" href="./css/app.css" />
+  </head>
+  <body class="app-shell font-sans">
+    <aside class="sidebar no-print">
+      <div class="brand-mark">
+        <div class="logo">IT</div>
+        <div>
+          <div class="font-extrabold text-white">Asset Tracker</div>
+          <div class="text-xs text-slate-300">QR · CSV · Scanner</div>
+        </div>
+      </div>
+      <nav class="flex flex-col gap-2">
+        <button class="nav-btn active" data-view="assets">Daftar Aset</button>
+        <button class="nav-btn" data-view="labels">Label Generator</button>
+        <button class="nav-btn" data-view="scanner">Scanner</button>
+      </nav>
+      <p class="text-xs text-slate-400 mt-auto leading-relaxed">
+        Format ID: <code class="text-teal-200">52G-IT-KAT-001</code>. Kode pada label hanya berisi asset_id.
+      </p>
+    </aside>
+
+    <main class="main">
+      <header class="topbar no-print">
+        <div>
+          <h1 id="page-title" class="text-2xl font-extrabold m-0">Daftar Aset</h1>
+          <p id="page-sub" class="text-slate-500 mt-1 mb-0">Inventaris perangkat IT.</p>
+        </div>
+      </header>
+      <section id="view-assets" class="view"></section>
+      <section id="view-labels" class="view" hidden></section>
+      <section id="view-scanner" class="view" hidden></section>
+    </main>
+
+    <nav class="mobile-nav no-print">
+      <button class="nav-btn active" data-view="assets">Aset</button>
+      <button class="nav-btn" data-view="labels">Label</button>
+      <button class="nav-btn" data-view="scanner">Scan</button>
+    </nav>
+
+    <div id="modal" class="modal-backdrop no-print"></div>
+    <div id="toast" class="toast"></div>
+
+    <script src="./vendor/qrcode.min.js"></script>
+    <script src="./vendor/JsBarcode.all.min.js"></script>
+    <script src="./vendor/jsQR.js"></script>
+    <script type="module" src="./js/main.js"></script>
+  </body>
+</html>

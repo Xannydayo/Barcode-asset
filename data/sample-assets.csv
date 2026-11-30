@@ -1,0 +1,4 @@
+asset_id,category,brand_model,serial_number,specs,assigned_user,department,location,status,backup_status,last_checked,notes
+52G-IT-LPT-001,Laptop,Lenovo ThinkPad E14 Gen 4,PF3K8L21,"i5-1235U, 16GB RAM, 512GB SSD",Andi Pratama,Finance,Lt. 2 Ruang Finance,Aktif,Sudah Backup,2026-11-12,SSD diganti 2025
+52G-IT-LPT-002,Laptop,Dell Latitude 5440,CN0X7P2A,"i7-1355U, 16GB RAM, 512GB SSD",Sinta Dewi,HR,Lt. 3 Ruang HR,Aktif,Pending,2026-10-28,
+52G-IT-PC-001,PC,Dell OptiPlex 7010,J9L4K2,"i5-12500, 16GB RAM, 512GB SSD",Rina Kusuma,Accounting,Lt. 2 Workstation 4,Aktif,Sudah Backup,2026-11-05,
