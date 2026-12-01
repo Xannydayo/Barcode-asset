@@ -1,6 +1,14 @@
 import { escapeHtml, showToast } from "./ui.js";
 import { drawBarcode, drawQr } from "./codes.js";
 
+function labelValue(item, aliases) {
+  const keys = new Set(aliases.map((key) => key.toLowerCase().replace(/[^a-z0-9]/g, "")));
+  const entry = Object.entries(item || {}).find(([key]) =>
+    keys.has(key.toLowerCase().replace(/[^a-z0-9]/g, ""))
+  );
+  return String(entry?.[1] ?? "").trim();
+}
+
 export function createLabels({ getAssets }) {
   const root = document.getElementById("view-labels");
   let selected = new Set();
@@ -71,13 +79,29 @@ export function createLabels({ getAssets }) {
     }
     sheet.innerHTML = items
       .map(
-        (item) => `
+        (item) => {
+          const type = labelValue(item, ["brand_model", "tipe", "type", "category"]);
+          const management = labelValue(item, [
+            "management",
+            "management_name",
+            "management_group",
+            "manajemen",
+            "company",
+            "company_group",
+            "group",
+          ]);
+          const location = labelValue(item, ["location", "lokasi", "branch", "cabang"]);
+          const details = [type, management, location]
+            .filter(Boolean)
+            .map((value) => `<div class="meta">${escapeHtml(value)}</div>`)
+            .join("");
+          return `
       <div class="sticker">
         <div class="code-host" data-id="${escapeHtml(item.asset_id)}"></div>
         <div class="aid">${escapeHtml(item.asset_id)}</div>
-        <div class="meta">${escapeHtml(item.brand_model)}</div>
-        <div class="meta">${escapeHtml(item.location)}</div>
-      </div>`
+        ${details}
+      </div>`;
+        }
       )
       .join("");
     for (const host of sheet.querySelectorAll(".code-host")) {
